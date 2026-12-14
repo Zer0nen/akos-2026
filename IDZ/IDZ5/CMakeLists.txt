@@ -1,0 +1,38 @@
+cmake_minimum_required(VERSION 3.27)
+project(idz5 LANGUAGES C)
+
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "Open this project in Linux or Ubuntu/WSL.")
+endif()
+
+add_library(garden5_common STATIC src/model.c src/net.c)
+target_compile_definitions(garden5_common PUBLIC _POSIX_C_SOURCE=200809L)
+add_executable(garden5_server src/server.c)
+add_executable(garden5_worker src/client.c)
+add_executable(garden5_view src/client.c)
+target_compile_definitions(garden5_view PRIVATE OBSERVER)
+foreach(target garden5_common garden5_server garden5_worker garden5_view)
+    set_target_properties(${target} PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+endforeach()
+foreach(target garden5_server garden5_worker garden5_view)
+    target_link_libraries(${target} PRIVATE garden5_common)
+endforeach()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(garden5_link tests/link.c)
+    target_compile_options(garden5_link PRIVATE -Wall -Wextra -Wpedantic)
+    foreach(scenario basic demo rows isolated blocked yield corridor yield_reconnect viewers reconnect worker_move shutdown invalid
+                     loss replay replay_invalid restart crash instant)
+        add_test(NAME idz5.${scenario}
+            COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_tests.sh" "${CMAKE_CURRENT_BINARY_DIR}" ${scenario})
+        set_tests_properties(idz5.${scenario} PROPERTIES TIMEOUT 20)
+    endforeach()
+    find_program(PYTHON3 python3)
+    if(PYTHON3)
+        add_test(NAME idz5.finish_delay COMMAND "${PYTHON3}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_finish.py" "${CMAKE_CURRENT_BINARY_DIR}")
+        set_tests_properties(idz5.finish_delay PROPERTIES TIMEOUT 45)
+    endif()
+endif()
